@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Language Translation Tool — CodeAlpha Task 1</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         margin: 0; background: #eef2ff; color: #1e293b; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 { text-align: center; margin: 8px 0 4px; font-size: 2rem; }
+  .sub { text-align: center; color: #64748b; margin: 0 0 24px; }
+  .card { background: #fff; border-radius: 16px; padding: 20px;
+          box-shadow: 0 8px 30px rgba(30,41,59,.10); }
+  .langs { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; }
+  select { flex: 1; padding: 11px; border: 1px solid #cbd5e1; border-radius: 10px;
+           font-size: 1rem; background: #f8fafc; }
+  #swapBtn { border: none; background: #4f46e5; color: #fff; width: 44px; height: 44px;
+             border-radius: 50%; font-size: 1.2rem; cursor: pointer; flex: 0 0 auto; }
+  #swapBtn:hover { background: #4338ca; }
+  textarea { width: 100%; min-height: 130px; padding: 14px; font-size: 1.1rem;
+             border: 1px solid #cbd5e1; border-radius: 12px; resize: vertical; }
+  .meta { display: flex; justify-content: space-between; color: #64748b;
+          font-size: .85rem; margin: 6px 2px 14px; }
+  #translateBtn { width: 100%; padding: 14px; border: none; border-radius: 12px;
+                  background: #4f46e5; color: #fff; font-size: 1.05rem;
+                  font-weight: 600; cursor: pointer; }
+  #translateBtn:hover:not(:disabled) { background: #4338ca; }
+  #translateBtn:disabled { opacity: .6; cursor: wait; }
+  .output { margin-top: 18px; background: #f8fafc; border: 1px solid #e2e8f0;
+            border-radius: 12px; padding: 16px; min-height: 90px; }
+  .output .label { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em;
+                   color: #64748b; margin-bottom: 6px; }
+  #result { font-size: 1.35rem; line-height: 1.5; word-wrap: break-word; }
+  #sourceLabel { margin-top: 10px; font-size: .82rem; color: #64748b; }
+  .actions { display: flex; gap: 10px; margin-top: 14px; }
+  .actions button { flex: 1; padding: 11px; border: 1px solid #cbd5e1; background: #fff;
+                    border-radius: 10px; font-size: .95rem; cursor: pointer; }
+  .actions button:hover { background: #eef2ff; }
+  #error { display: none; margin-top: 14px; background: #fef2f2; color: #b91c1c;
+           border: 1px solid #fecaca; border-radius: 10px; padding: 12px; }
+  .examples { margin-top: 16px; text-align: center; color: #64748b; font-size: .9rem; }
+  .examples button { border: none; background: #e0e7ff; color: #3730a3; padding: 6px 12px;
+                     border-radius: 999px; margin: 3px; cursor: pointer; }
+  footer { text-align: center; color: #94a3b8; font-size: .85rem; margin-top: 22px; }
+  @media (max-width: 560px) { h1 { font-size: 1.55rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌐 Language Translation Tool</h1>
+  <p class="sub">CodeAlpha AI Internship — Task 1</p>
+
+  <div class="card">
+    <div class="langs">
+      <select id="sourceLang" aria-label="Source language"></select>
+      <button id="swapBtn" title="Swap languages" aria-label="Swap languages">⇄</button>
+      <select id="targetLang" aria-label="Target language"></select>
+    </div>
+
+    <textarea id="inputText" maxlength="500"
+      placeholder="Enter text to translate…"></textarea>
+    <div class="meta">
+      <span>Max 500 characters</span>
+      <span><span id="charCount">0</span> / 500</span>
+    </div>
+
+    <button id="translateBtn">Translate</button>
+    <div id="error" role="alert"></div>
+
+    <div class="output">
+      <div class="label">Translated text</div>
+      <div id="result">Your translation will appear here.</div>
+      <div id="sourceLabel"></div>
+    </div>
+
+    <div class="actions">
+      <button id="copyBtn">📋 Copy</button>
+      <button id="speakBtn">🔊 Listen (Text-to-Speech)</button>
+      <button id="clearBtn">✖ Clear</button>
+    </div>
+
+    <div class="examples">
+      Try:
+      <button data-example="Hello">Hello</button>
+      <button data-example="Thank you">Thank you</button>
+      <button data-example="Good morning">Good morning</button>
+      <button data-example="How are you?">How are you?</button>
+    </div>
+  </div>
+
+  <footer>Powered by the free MyMemory Translation API · Offline phrasebook fallback for common phrases</footer>
+</div>
+
+<script>
+const LANGUAGES = {
+  en: "English", hi: "Hindi", es: "Spanish", fr: "French", de: "German",
+  ja: "Japanese", ur: "Urdu", bn: "Bengali", ta: "Tamil", te: "Telugu"
+};
+// BCP-47 tags for speechSynthesis
+const SPEECH_TAGS = {
+  en: "en-US", hi: "hi-IN", es: "es-ES", fr: "fr-FR", de: "de-DE",
+  ja: "ja-JP", ur: "ur-PK", bn: "bn-IN", ta: "ta-IN", te: "te-IN"
+};
+
+const sourceSel = document.getElementById("sourceLang");
+const targetSel = document.getElementById("targetLang");
+const input = document.getElementById("inputText");
+const result = document.getElementById("result");
+const sourceLabel = document.getElementById("sourceLabel");
+const errorBox = document.getElementById("error");
+const charCount = document.getElementById("charCount");
+const translateBtn = document.getElementById("translateBtn");
+let lastTranslation = "";
+
+for (const [code, name] of Object.entries(LANGUAGES)) {
+  sourceSel.add(new Option(name, code));
+  targetSel.add(new Option(name, code));
+}
+sourceSel.value = "en";
+targetSel.value = "hi";
+
+input.addEventListener("input", () => { charCount.textContent = input.value.length; });
+
+document.getElementById("swapBtn").addEventListener("click", () => {
+  [sourceSel.value, targetSel.value] = [targetSel.value, sourceSel.value];
+  if (lastTranslation) {
+    input.value = lastTranslation;
+    charCount.textContent = input.value.length;
+    result.textContent = "Your translation will appear here.";
+    sourceLabel.textContent = "";
+    lastTranslation = "";
+  }
+});
+
+async function translate() {
+  const text = input.value.trim();
+  errorBox.style.display = "none";
+  if (!text) { showError("Please enter some text first."); return; }
+  if (sourceSel.value === targetSel.value) {
+    showError("Source and target languages are the same. Pick two different languages.");
+    return;
+  }
+  translateBtn.disabled = true;
+  translateBtn.textContent = "Translating…";
+  try {
+    const res = await fetch("/api/translate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, source: sourceSel.value, target: targetSel.value })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Translation failed.");
+    lastTranslation = data.translated;
+    result.textContent = data.translated;
+    result.lang = SPEECH_TAGS[data.target] || data.target;
+    sourceLabel.textContent = "Source: " + data.source_label;
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    translateBtn.disabled = false;
+    translateBtn.textContent = "Translate";
+  }
+}
+translateBtn.addEventListener("click", translate);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) translate();
+});
+
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.style.display = "block";
+}
+
+document.getElementById("copyBtn").addEventListener("click", async (e) => {
+  if (!lastTranslation) { showError("Nothing to copy yet — translate something first."); return; }
+  try {
+    await navigator.clipboard.writeText(lastTranslation);
+    e.target.textContent = "✓ Copied!";
+  } catch {
+    // Clipboard API may be blocked on non-secure origins; fall back to selection.
+    const ta = document.createElement("textarea");
+    ta.value = lastTranslation;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+    e.target.textContent = "✓ Copied!";
+  }
+  setTimeout(() => { e.target.textContent = "📋 Copy"; }, 1600);
+});
+
+document.getElementById("speakBtn").addEventListener("click", () => {
+  if (!lastTranslation) { showError("Nothing to speak yet — translate something first."); return; }
+  if (!("speechSynthesis" in window)) {
+    showError("Text-to-speech is not supported in this browser.");
+    return;
+  }
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(lastTranslation);
+  utterance.lang = SPEECH_TAGS[targetSel.value] || targetSel.value;
+  speechSynthesis.speak(utterance);
+});
+
+document.getElementById("clearBtn").addEventListener("click", () => {
+  input.value = "";
+  charCount.textContent = "0";
+  result.textContent = "Your translation will appear here.";
+  sourceLabel.textContent = "";
+  lastTranslation = "";
+  errorBox.style.display = "none";
+  input.focus();
+});
+
+document.querySelectorAll("[data-example]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    input.value = btn.dataset.example;
+    charCount.textContent = input.value.length;
+    translate();
+  });
+});
+</script>
+</body>
+</html>
